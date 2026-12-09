@@ -83,6 +83,8 @@ Open `android/` in Android Studio and run it, or install it with the command bel
 cd android && ./gradlew installDebug
 ```
 
+The build runs on JDK 17 (set in `android/gradle/gradle-daemon-jvm.properties`), because the Android build fails on newer JDKs such as 27. Gradle picks up an installed JDK 17 automatically. If none is found, install one, for example `brew install --cask temurin@17`.
+
 Device requirements: Android 9 or later, Google Play services 24.22 or later, a signed-in Google Account, and a screen lock (PIN, pattern or password).
 
 ### 4. Try a restore
