@@ -13,33 +13,70 @@ It shows that when app data is restored to a new device, the user can be signed 
 A restore key is a WebAuthn public key credential, the same mechanism as passkeys. The server verifies it as an ordinary WebAuthn registration and authentication.
 
 ```
-+----------------------------------+
-| 1. Sign in on the old device     |  POST /api/signin
-+----------------------------------+
-                  |
-                  v
-+----------------------------------+
-| 2. Create a restore key          |  POST /api/restore-key/registration/options
-|    and register it               |  POST /api/restore-key/registration/verify
-+----------------------------------+
-                  |
-                  v
-+----------------------------------+
-| 3. Back up and restore           |  The restore key moves.
-|    to a new device               |  The session does not.
-+----------------------------------+
-                  |
-                  v
-+----------------------------------+
-| 4. Launch on the new device:     |  POST /api/restore-key/authentication/options
-|    sign in with the restore key  |  POST /api/restore-key/authentication/verify
-+----------------------------------+
-                  |
-                  v
-+----------------------------------+
-| 5. Sign out: delete the key      |  POST /api/signout
-|    on the device and server      |
-+----------------------------------+
+ Old Android device                                         Backend
+ (app + Credential Manager)                                    (Go)
+  |                                                             |
+  |  == 1. Sign in =============================================|
+  |                                                             |
+  |  POST /api/signin                                           |
+  |  body: {username}                                           |
+  |------------------------------------------------------------>|
+  |  {token}                                                    |
+  |<------------------------------------------------------------|
+  |                                                             |
+  |  == 2. Create a restore key ================================|
+  |                                                             |
+  |  POST /api/restore-key/registration/options                 |
+  |------------------------------------------------------------>|
+  |  creation options {challenge, user, rp, ...}                |
+  |<------------------------------------------------------------|
+  |  [device] createCredential(                                 |
+  |             CreateRestoreCredentialRequest)                 |
+  |           -> creates a key pair silently (no UI)            |
+  |  POST /api/restore-key/registration/verify                  |
+  |  body: CreateRestoreCredentialResponse.responseJson         |
+  |------------------------------------------------------------>|
+  |  [server] verifies challenge, origin and RP ID,             |
+  |           stores the public key                             |
+  |  {credentialId}                                             |
+  |<------------------------------------------------------------|
+  |                                                             |
+
+ 3. Back up and restore with Google backup:
+    the restore key moves to the new device, the session does not.
+
+ New Android device                                         Backend
+ (app + Credential Manager)                                    (Go)
+  |                                                             |
+  |  == 4. Launch with no session ==============================|
+  |                                                             |
+  |  POST /api/restore-key/authentication/options               |
+  |------------------------------------------------------------>|
+  |  request options {challenge, rpId}                          |
+  |<------------------------------------------------------------|
+  |  [device] getCredential(                                    |
+  |             GetRestoreCredentialOption)                     |
+  |           -> signs the challenge silently (uv = false)      |
+  |  POST /api/restore-key/authentication/verify                |
+  |  body: RestoreCredential.authenticationResponseJson         |
+  |------------------------------------------------------------>|
+  |  [server] finds the user by the user handle,                |
+  |           checks the signature                              |
+  |  {token} -> signed in                                       |
+  |<------------------------------------------------------------|
+  |                                                             |
+  |  == 5. Sign out ============================================|
+  |                                                             |
+  |  POST /api/signout                                          |
+  |  body: {restoreCredentialId}                                |
+  |------------------------------------------------------------>|
+  |  [server] deactivates the restore key                       |
+  |  204 No Content                                             |
+  |<------------------------------------------------------------|
+  |  [device] clearCredentialState(                             |
+  |             TYPE_CLEAR_RESTORE_CREDENTIAL)                  |
+  |           -> deletes the restore key                        |
+  |                                                             |
 ```
 
 Request and response samples for each endpoint are in [docs/api.md](docs/api.md).
